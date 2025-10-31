@@ -1,0 +1,15 @@
+/* Apply brand to Swagger UI */
+@import url('/brand.css');
+@import url('https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;500;600;700&display=swap');
+
+body { font-family: var(--brand-font-family) !important; }
+.swagger-ui .topbar { background: var(--md-sys-color-primary) !important; box-shadow: var(--md-elevation-2); }
+.swagger-ui .topbar .download-url-wrapper .select-label select { font-family: var(--brand-font-family) !important; }
+.swagger-ui .topbar a { color: var(--md-sys-color-on-primary) !important; }
+.swagger-ui .info .title { font-family: var(--brand-font-family); font-weight: 600; }
+.swagger-ui .scheme-container { border:1px solid var(--md-sys-color-outline); border-radius: 10px; box-shadow: var(--md-elevation-1); }
+.swagger-ui .opblock { border-color: var(--md-sys-color-outline); border-radius: 10px; }
+.swagger-ui .btn { border-radius: var(--radius-full) !important; font-weight:600; }
+.swagger-ui .btn.execute { background: var(--md-sys-color-primary) !important; }
+.swagger-ui .btn.authorize { background: var(--md-sys-color-secondary) !important; }
+.swagger-ui .model-box, .swagger-ui .responses-wrapper { border-radius: 10px; }

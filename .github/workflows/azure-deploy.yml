@@ -1,0 +1,96 @@
+name: Deploy to Azure Container Apps
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+env:
+  AZURE_RESOURCE_GROUP: rg-alterspective-utilities-prod
+  AZURE_CONTAINER_REGISTRY: acralterspectiveutils
+  AZURE_CONTAINER_APP: ca-sayhello-prod
+  AZURE_CONTAINER_ENV: cae-alterspective-utilities-prod
+  IMAGE_NAME: sayhello
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Log in to Azure
+        uses: azure/login@v2
+        with:
+          creds: ${{ secrets.AZURE_CREDENTIALS }}
+
+      - name: Log in to Azure Container Registry
+        run: |
+          az acr login --name ${{ env.AZURE_CONTAINER_REGISTRY }}
+
+      - name: Build and push Docker image
+        run: |
+          IMAGE_TAG=${{ env.AZURE_CONTAINER_REGISTRY }}.azurecr.io/${{ env.IMAGE_NAME }}:${{ github.sha }}
+          IMAGE_LATEST=${{ env.AZURE_CONTAINER_REGISTRY }}.azurecr.io/${{ env.IMAGE_NAME }}:latest
+
+          docker build -t $IMAGE_TAG -t $IMAGE_LATEST .
+          docker push $IMAGE_TAG
+          docker push $IMAGE_LATEST
+
+          echo "IMAGE_TAG=$IMAGE_TAG" >> $GITHUB_ENV
+
+      - name: Deploy to Azure Container Apps
+        run: |
+          # Check if container app exists
+          if az containerapp show \
+            --name ${{ env.AZURE_CONTAINER_APP }} \
+            --resource-group ${{ env.AZURE_RESOURCE_GROUP }} \
+            &> /dev/null; then
+
+            echo "Updating existing container app..."
+            az containerapp update \
+              --name ${{ env.AZURE_CONTAINER_APP }} \
+              --resource-group ${{ env.AZURE_RESOURCE_GROUP }} \
+              --image ${{ env.IMAGE_TAG }}
+          else
+            echo "Creating new container app..."
+            az containerapp create \
+              --name ${{ env.AZURE_CONTAINER_APP }} \
+              --resource-group ${{ env.AZURE_RESOURCE_GROUP }} \
+              --environment ${{ env.AZURE_CONTAINER_ENV }} \
+              --image ${{ env.IMAGE_TAG }} \
+              --target-port 3030 \
+              --ingress external \
+              --min-replicas 0 \
+              --max-replicas 3 \
+              --cpu 0.5 \
+              --memory 1Gi \
+              --env-vars \
+                PORT=3030 \
+                NODE_ENV=production \
+                NGROK_AUTHTOKEN=secretref:ngrok-authtoken \
+                NGROK_DOMAIN=secretref:ngrok-domain \
+              --secrets \
+                ngrok-authtoken=${{ secrets.NGROK_AUTHTOKEN }} \
+                ngrok-domain=${{ secrets.NGROK_DOMAIN }} \
+              --registry-server ${{ env.AZURE_CONTAINER_REGISTRY }}.azurecr.io
+          fi
+
+      - name: Get Container App URL
+        run: |
+          APP_URL=$(az containerapp show \
+            --name ${{ env.AZURE_CONTAINER_APP }} \
+            --resource-group ${{ env.AZURE_RESOURCE_GROUP }} \
+            --query properties.configuration.ingress.fqdn \
+            -o tsv)
+
+          echo "🚀 Application deployed successfully!"
+          echo "🌍 URL: https://$APP_URL"
+          echo "📊 Monitor: https://$APP_URL/monitor.html"
+          echo "📖 Docs: https://$APP_URL/docs"
+
+      - name: Logout from Azure
+        if: always()
+        run: az logout

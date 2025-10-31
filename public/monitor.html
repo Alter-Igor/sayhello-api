@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Service Monitoring • SayHello</title>
+  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
+  <link rel="stylesheet" href="/brand.css">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <style>
+    body { margin: 0; font-family: 'Montserrat', sans-serif; }
+    .container { max-width: 1400px; margin: 0 auto; padding: 20px; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    .card { background: white; border: 1px solid var(--md-sys-color-outline); border-radius: var(--radius-md); padding: 16px; box-shadow: var(--md-elevation-1); }
+    .card h2 { margin: 0 0 8px; font-weight: 600; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { padding: 8px; border-bottom: 1px solid #eee; text-align: left; }
+    .pill { display: inline-block; padding: 2px 8px; border-radius: 12px; font-size: 12px; }
+    .ok { background:#E8F5E9; color:#2E7D32; }
+    .warn { background:#FFF3E0; color:#E65100; }
+    .err { background:#FFEBEE; color:#C62828; }
+    .controls { display:flex; gap:12px; align-items:center; }
+    .select { border:1px solid var(--md-sys-color-outline); border-radius: 10px; padding: 6px 10px; }
+    @media (max-width: 1000px) { .grid { grid-template-columns: 1fr; } }
+
+    /* Request Log Styles */
+    .log-container { max-height: 800px; overflow-y: auto; margin-top: 12px; }
+    .log-entry {
+      border: 1px solid var(--md-sys-color-outline);
+      border-radius: 8px;
+      margin-bottom: 12px;
+      background: white;
+      overflow: hidden;
+    }
+    .log-header {
+      padding: 12px 16px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      background: #f8f9fa;
+      border-bottom: 1px solid var(--md-sys-color-outline);
+    }
+    .log-header:hover { background: #f0f1f2; }
+    .log-method {
+      font-weight: 600;
+      font-family: 'Courier New', monospace;
+      padding: 4px 8px;
+      border-radius: 4px;
+      font-size: 12px;
+      min-width: 60px;
+      text-align: center;
+    }
+    .method-GET { background: #E3F2FD; color: #1976D2; }
+    .method-POST { background: #E8F5E9; color: #388E3C; }
+    .method-PUT { background: #FFF3E0; color: #F57C00; }
+    .method-DELETE { background: #FFEBEE; color: #D32F2F; }
+    .method-PATCH { background: #F3E5F5; color: #7B1FA2; }
+    .log-url { flex: 1; font-family: 'Courier New', monospace; font-size: 13px; }
+    .log-time { color: #666; font-size: 12px; min-width: 100px; }
+    .log-duration { color: #666; font-size: 12px; min-width: 70px; }
+    .expand-icon { transition: transform 0.2s; }
+    .expanded .expand-icon { transform: rotate(180deg); }
+    .log-details {
+      display: none;
+      padding: 16px;
+      background: white;
+    }
+    .log-entry.expanded .log-details { display: block; }
+    .detail-section { margin-bottom: 16px; }
+    .detail-section h4 {
+      margin: 0 0 8px;
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--brand-color-primary-700);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .detail-section h4 .material-icons { font-size: 18px; }
+    .detail-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    .code-block {
+      background: #f5f5f5;
+      border: 1px solid #ddd;
+      border-radius: 6px;
+      padding: 12px;
+      font-family: 'Courier New', monospace;
+      font-size: 12px;
+      overflow-x: auto;
+      max-height: 300px;
+      overflow-y: auto;
+    }
+    .code-block pre { margin: 0; white-space: pre-wrap; word-wrap: break-word; }
+    .key-value { margin-bottom: 6px; }
+    .key-value .key {
+      color: #1976D2;
+      font-weight: 600;
+      font-family: 'Courier New', monospace;
+      font-size: 12px;
+    }
+    .key-value .value {
+      color: #424242;
+      font-family: 'Courier New', monospace;
+      font-size: 12px;
+      word-break: break-all;
+    }
+    .empty-state {
+      color: #999;
+      font-style: italic;
+      font-size: 13px;
+      padding: 8px;
+    }
+  </style>
+</head>
+<body>
+  <div class="app-bar">
+    <nav class="topnav container">
+      <img src="/assets/logo.png" alt="Alterspective" height="28" style="filter: drop-shadow(0 1px 2px rgba(0,0,0,.25));"/>
+      <span class="material-icons">monitor_heart</span>
+      <div style="font-size:18px;">SayHello • Monitoring</div>
+      <div class="spacer"></div>
+      <a href="/">Home</a>
+      <a href="/docs">Docs</a>
+      <a href="#" id="themeToggle" title="Toggle theme"><span class="material-icons" style="vertical-align:middle">dark_mode</span></a>
+    </nav>
+  </div>
+  <div class="container">
+    <section class="card">
+      <div class="card-section">
+        <div class="kpis">
+          <div class="kpi-tile"><div class="label">Now req/s</div><div class="value" id="nowRps">—</div></div>
+          <div class="kpi-tile"><div class="label">Avg req/s</div><div class="value" id="avgRps">—</div></div>
+          <div class="kpi-tile"><div class="label">CPU %</div><div class="value" id="cpuNow">—</div></div>
+          <div class="kpi-tile"><div class="label">Heap MB</div><div class="value" id="heapNow">—</div></div>
+        </div>
+      </div>
+    </section>
+
+    <div class="grid" style="margin-top:16px;">
+      <div class="card"><div class="card-section">
+        <div style="display:flex; align-items:center; gap:12px;">
+          <h2 style="flex:1; margin:0;">Requests per second (last 60s)</h2>
+          <div class="controls">
+            <button class="btn outlined" id="pauseBtn">Pause</button>
+          </div>
+        </div>
+        <canvas id="rpsChart" height="120" style="margin-top:12px;"></canvas>
+      </div></div>
+      <div class="card"><div class="card-section">
+        <div style="display:flex; align-items:center; gap:12px;">
+          <h2 style="flex:1; margin:0;">CPU & Memory</h2>
+          <div class="controls">
+            <label class="label-md" for="timespan">Timespan</label>
+            <select id="timespan" class="select">
+              <option value="300">5m</option>
+              <option value="600">10m</option>
+              <option value="900" selected>15m</option>
+            </select>
+          </div>
+        </div>
+        <canvas id="sysChart" height="120" style="margin-top:12px;"></canvas>
+      </div></div>
+    </div>
+
+    <div class="card" style="margin-top:16px;">
+      <div class="card-section">
+        <div style="display:flex; align-items:center; gap:12px;">
+          <h2 style="flex:1; margin:0;">Request/Response Log (Last 100)</h2>
+          <div class="controls">
+            <button class="btn outlined" id="expandAllBtn">Expand All</button>
+            <button class="btn outlined" id="collapseAllBtn">Collapse All</button>
+          </div>
+        </div>
+        <div class="log-container" id="logContainer">
+          <!-- Logs will be inserted here -->
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let rpsChart, sysChart; let paused=false; let timer; let lastMetrics;
+    const expandedEntries = new Set(); // Track expanded log entries
+    function formatTs(sec){ const d=new Date(sec*1000); return d.toLocaleTimeString(); }
+    async function fetchMetrics(){ const res = await fetch('/metrics', { headers: { 'X-Monitoring-UI':'1' }}); return await res.json(); }
+    async function fetchInsights(){ const res = await fetch('/metrics/insights', { headers: { 'X-Monitoring-UI':'1' }}); return await res.json(); }
+
+    function drawRps(m){
+      const labels = m.timeSeries.last60RPS.map(p=>formatTs(p.t));
+      const data = m.timeSeries.last60RPS.map(p=>p.rps);
+      if(!rpsChart){
+        rpsChart = new Chart(document.getElementById('rpsChart'),{
+          type:'line',
+          data:{ labels, datasets:[{ label:'req/s', data, borderColor: getComputedStyle(document.documentElement).getPropertyValue('--brand-color-secondary-500').trim() || '#9c27b0', backgroundColor:'rgba(156,39,176,0.12)', tension:.3, fill:true }]},
+          options:{ scales:{ y:{ beginAtZero:true }}, plugins:{ legend:{ display:true }}} });
+      } else { rpsChart.data.labels = labels; rpsChart.data.datasets[0].data = data; rpsChart.update('none'); }
+      document.getElementById('nowRps').textContent = data[data.length-1] || 0;
+      const avg = data.reduce((a,b)=>a+b,0)/(data.length||1); document.getElementById('avgRps').textContent = avg.toFixed(1);
+    }
+
+    function drawSys(m){
+      lastMetrics = m;
+      const span = parseInt(document.getElementById('timespan').value,10);
+      const series = m.timeSeries.seconds.filter(p=>p.t >= (m.timeSeries.seconds[m.timeSeries.seconds.length-1]?.t - span));
+      const labels = series.map(p=>formatTs(p.t));
+      const cpu = series.map(p=>p.cpuPercent);
+      const mem = series.map(p=>p.heapUsedMB);
+      if(!sysChart){
+        sysChart = new Chart(document.getElementById('sysChart'),{
+          type:'line',
+          data:{ labels, datasets:[
+            { label:'CPU %', data:cpu, borderColor:getComputedStyle(document.documentElement).getPropertyValue('--brand-color-primary-700').trim() || '#388e3c', backgroundColor:'rgba(56,142,60,0.12)', yAxisID:'y1', tension:.3, fill:true },
+            { label:'Heap MB', data:mem, borderColor:'#3F51B5', backgroundColor:'rgba(63,81,181,0.08)', yAxisID:'y2', tension:.3, fill:true }
+          ]},
+          options:{ scales:{ y1:{ type:'linear', position:'left', min:0, max:100 }, y2:{ type:'linear', position:'right', beginAtZero:true }}, plugins:{ legend:{ display:true }}}
+        });
+      } else { sysChart.data.labels = labels; sysChart.data.datasets[0].data = cpu; sysChart.data.datasets[1].data = mem; sysChart.update('none'); }
+      const last = series[series.length-1] || {}; document.getElementById('cpuNow').textContent = (last.cpuPercent ?? 0).toFixed(1); document.getElementById('heapNow').textContent = (last.heapUsedMB ?? 0).toFixed(1);
+    }
+
+    function formatJSON(obj) {
+      if (!obj || (typeof obj === 'object' && Object.keys(obj).length === 0)) {
+        return '<div class="empty-state">No data</div>';
+      }
+      return `<pre>${JSON.stringify(obj, null, 2)}</pre>`;
+    }
+
+    function renderKeyValues(obj) {
+      if (!obj || (typeof obj === 'object' && Object.keys(obj).length === 0)) {
+        return '<div class="empty-state">None</div>';
+      }
+      return Object.entries(obj).map(([key, value]) =>
+        `<div class="key-value"><span class="key">${key}:</span> <span class="value">${value}</span></div>`
+      ).join('');
+    }
+
+    function drawLog(m) {
+      const container = document.getElementById('logContainer');
+      const requests = m.lastRequests.slice().reverse();
+
+      container.innerHTML = requests.map((r, idx) => {
+        const statusClass = r.status >= 500 ? 'err' : r.status >= 400 ? 'warn' : 'ok';
+        const methodClass = `method-${r.method}`;
+        const time = new Date(r.time).toLocaleTimeString();
+
+        // Create unique key for this entry
+        const entryKey = `${r.time}-${r.method}-${r.url}`;
+        const isExpanded = expandedEntries.has(entryKey);
+
+        return `
+          <div class="log-entry ${isExpanded ? 'expanded' : ''}" data-key="${entryKey}">
+            <div class="log-header">
+              <span class="log-method ${methodClass}">${r.method}</span>
+              <span class="log-url">${r.url}</span>
+              <span class="pill ${statusClass}">${r.status}</span>
+              <span class="log-duration">${r.durationMs}ms</span>
+              <span class="log-time">${time}</span>
+              <span class="material-icons expand-icon">expand_more</span>
+            </div>
+            <div class="log-details">
+              <div class="detail-grid">
+                <div class="detail-section">
+                  <h4><span class="material-icons">arrow_upward</span>Request Headers</h4>
+                  <div class="code-block">${renderKeyValues(r.request?.headers)}</div>
+                </div>
+                <div class="detail-section">
+                  <h4><span class="material-icons">arrow_downward</span>Response Headers</h4>
+                  <div class="code-block">${renderKeyValues(r.response?.headers)}</div>
+                </div>
+              </div>
+
+              ${Object.keys(r.request?.query || {}).length > 0 ? `
+              <div class="detail-section">
+                <h4><span class="material-icons">search</span>Query Parameters</h4>
+                <div class="code-block">${renderKeyValues(r.request?.query)}</div>
+              </div>
+              ` : ''}
+
+              ${r.request?.body && Object.keys(r.request.body).length > 0 ? `
+              <div class="detail-section">
+                <h4><span class="material-icons">input</span>Request Body</h4>
+                <div class="code-block">${formatJSON(r.request?.body)}</div>
+              </div>
+              ` : ''}
+
+              ${r.response?.body ? `
+              <div class="detail-section">
+                <h4><span class="material-icons">output</span>Response Body</h4>
+                <div class="code-block">${formatJSON(r.response?.body)}</div>
+              </div>
+              ` : ''}
+
+              <div class="detail-section">
+                <h4><span class="material-icons">info</span>Metadata</h4>
+                <div class="code-block">
+                  <div class="key-value"><span class="key">IP:</span> <span class="value">${r.ip || 'N/A'}</span></div>
+                  <div class="key-value"><span class="key">User-Agent:</span> <span class="value">${r.userAgent || 'N/A'}</span></div>
+                  <div class="key-value"><span class="key">Protocol:</span> <span class="value">${r.request?.protocol || 'N/A'}</span></div>
+                  <div class="key-value"><span class="key">Secure:</span> <span class="value">${r.request?.secure ? 'Yes' : 'No'}</span></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      // Add click handlers
+      document.querySelectorAll('.log-header').forEach(header => {
+        header.addEventListener('click', () => {
+          const entry = header.parentElement;
+          const key = entry.getAttribute('data-key');
+
+          entry.classList.toggle('expanded');
+
+          // Update expanded state tracking
+          if (entry.classList.contains('expanded')) {
+            expandedEntries.add(key);
+          } else {
+            expandedEntries.delete(key);
+          }
+        });
+      });
+    }
+
+    async function refresh(){
+      const m = await fetchMetrics();
+      drawRps(m);
+      drawSys(m);
+      drawLog(m);
+    }
+
+    function loop(){ if(!paused){ refresh(); } }
+
+    window.addEventListener('DOMContentLoaded', ()=>{
+      const saved = localStorage.getItem('theme');
+      if (saved) document.documentElement.setAttribute('data-theme', saved);
+
+      document.getElementById('themeToggle').addEventListener('click', (e)=>{
+        e.preventDefault();
+        const cur = document.documentElement.getAttribute('data-theme')==='dark'?'light':'dark';
+        document.documentElement.setAttribute('data-theme', cur);
+        localStorage.setItem('theme', cur);
+      });
+
+      document.getElementById('pauseBtn').addEventListener('click',()=>{
+        paused=!paused;
+        document.getElementById('pauseBtn').textContent = paused? 'Resume':'Pause';
+      });
+
+      document.getElementById('timespan').addEventListener('change',()=>{
+        if(lastMetrics) drawSys(lastMetrics);
+      });
+
+      document.getElementById('expandAllBtn').addEventListener('click', () => {
+        document.querySelectorAll('.log-entry').forEach(entry => {
+          entry.classList.add('expanded');
+          const key = entry.getAttribute('data-key');
+          if (key) expandedEntries.add(key);
+        });
+      });
+
+      document.getElementById('collapseAllBtn').addEventListener('click', () => {
+        document.querySelectorAll('.log-entry').forEach(entry => {
+          entry.classList.remove('expanded');
+        });
+        expandedEntries.clear();
+      });
+
+      loop();
+      timer = setInterval(loop, 2000);
+    });
+  </script>
+</body>
+</html>

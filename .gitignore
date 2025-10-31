@@ -1,0 +1,42 @@
+# Logs
+*.log
+npm-debug.log*
+server.log
+server_ngrok.log
+
+# Runtime data
+pids
+*.pid
+*.seed
+*.pid.lock
+.server_pid
+
+# Dependency directories
+node_modules/
+
+# Optional npm cache directory
+.npm
+
+# Environment variables
+.env
+.env.local
+.env.*.local
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Testing
+coverage/
+.nyc_output/
+
+# Build outputs
+dist/
+build/
